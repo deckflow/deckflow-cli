@@ -673,12 +673,13 @@ export function commands(root: Command, register: Register) {
       return upload(ctx, undefined, { resume: o.resume });
     }
     const d = await destination(ctx, path, basename(local));
-    if (o.idempotencyKey && o.ifVersion === undefined) {
+    if (o.idempotencyKey) {
       const recovered = await replayUpload(ctx, local, {
         folderId: d.parentId,
         name: d.name,
         key: o.idempotencyKey,
         targetId: d.target?.id,
+        ifVersion: o.ifVersion,
       });
       if (recovered !== undefined) return recovered;
     }
@@ -697,6 +698,7 @@ export function commands(root: Command, register: Register) {
         name: d.name,
         resume: o.resume,
         idempotencyKey: o.idempotencyKey,
+        ifVersion: o.ifVersion,
         ...(o.ifVersion !== undefined
           ? { expectedCurrentRevisionId: d.target?.currentRevisionId ?? null }
           : {}),

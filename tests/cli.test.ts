@@ -2986,54 +2986,100 @@ it("issue 80: restore replays the original current-revision precondition", async
   expect(expected).toEqual(["r1", "r1"]);
 });
 
-it("issue 27: completed keyed uploads return their original result on retry", async () => {
-  await writeFile(join(temp, "source"), "fixture");
-  let created = false;
-  handler = (req, res, path) => {
-    if (path === "/signed") return res.end();
-    if (path.includes("/upload-sessions"))
-      return json(
-        res,
-        created
-          ? {
-              id: "up",
-              status: "committed",
-              targetFileId: "f1",
-              committedRevisionId: "r1",
-            }
-          : {
-              id: "up",
-              status: path.endsWith("/complete") ? "verified" : "pending",
-              upload: { url: base + "/signed", method: "PUT", headers: {} },
-            },
+it.each([false, true])(
+  "issue 27: completed keyed uploads replay with version guard: %s",
+  async (guarded) => {
+    await writeFile(join(temp, "source"), "fixture");
+    let created = false;
+    handler = (req, res, path) => {
+      if (path === "/signed") return res.end();
+      if (path.includes("/upload-sessions"))
+        return json(
+          res,
+          created
+            ? {
+                id: "up",
+                status: "committed",
+                targetFileId: "f1",
+                committedRevisionId: "r2",
+              }
+            : {
+                id: "up",
+                status: path.endsWith("/complete") ? "verified" : "pending",
+                upload: { url: base + "/signed", method: "PUT", headers: {} },
+              },
+        );
+      if (
+        req.method === "POST" &&
+        (path.endsWith("/files") || path.endsWith("/revisions"))
+      ) {
+        created = true;
+        return json(res, { ...sampleFile, name: "upload.txt" });
+      }
+      if (path.endsWith("/spaces/ws")) return json(res, { regionId: "reg" });
+      if (path.includes("/regions"))
+        return json(res, { rows: [{ id: "reg", capabilities: {} }], count: 1 });
+      if (path.includes("/folders")) return json(res, { rows: [], count: 0 });
+      return json(res, {
+        rows:
+          created || guarded
+            ? [
+                {
+                  ...sampleFile,
+                  name: "upload.txt",
+                  ...(created
+                    ? { currentRevisionId: "r2", rowVersion: 99 }
+                    : {}),
+                },
+              ]
+            : [],
+        count: created || guarded ? 1 : 0,
+      });
+    };
+    const args = [
+      "put",
+      "source",
+      "/upload.txt",
+      "--idempotency-key",
+      "same",
+      "--json",
+      ...(guarded
+        ? [
+            "--force",
+            "--if-version",
+            Buffer.from(
+              JSON.stringify({
+                id: sampleFile.id,
+                row: sampleFile.rowVersion,
+                revision: sampleFile.currentRevisionId ?? null,
+              }),
+            ).toString("base64url"),
+          ]
+        : []),
+    ];
+    expect(result(await cli(args)).fileId).toBe("f1");
+    expect(result(await cli(args)).fileId).toBe("f1");
+    expect(
+      requests.filter(
+        (r) =>
+          r.method === "POST" &&
+          (r.path.endsWith("/files") || r.path.endsWith("/revisions")),
+      ),
+    ).toHaveLength(1);
+    if (guarded) {
+      const differentKey = args.map((arg) =>
+        arg === "same" ? "new-key" : arg,
       );
-    if (req.method === "POST" && path.endsWith("/files")) {
-      created = true;
-      return json(res, { ...sampleFile, name: "upload.txt" });
+      expect(result(await cli(differentKey), 4).code).toBe("VERSION_CONFLICT");
+      const changedCondition = [...args];
+      changedCondition[changedCondition.indexOf("--if-version") + 1] =
+        "different-condition";
+      expect(result(await cli(changedCondition), 4).code).toBe(
+        "IDEMPOTENCY_CONFLICT",
+      );
     }
-    if (path.endsWith("/spaces/ws")) return json(res, { regionId: "reg" });
-    if (path.includes("/regions"))
-      return json(res, { rows: [{ id: "reg", capabilities: {} }], count: 1 });
-    if (path.includes("/folders")) return json(res, { rows: [], count: 0 });
-    return json(res, {
-      rows: created ? [{ ...sampleFile, name: "upload.txt" }] : [],
-      count: created ? 1 : 0,
-    });
-  };
-  const args = [
-    "put",
-    "source",
-    "/upload.txt",
-    "--idempotency-key",
-    "same",
-    "--json",
-  ];
-  expect(result(await cli(args)).fileId).toBe("f1");
-  expect(result(await cli(args)).fileId).toBe("f1");
-  expect(
-    requests.filter((r) => r.method === "POST" && r.path.endsWith("/files")),
-  ).toHaveLength(1);
-});
+  },
+);
 it("issue 27: keyed file copies reach backend replay despite existing targets", async () => {
   let created = false;
   const bodies: string[] = [];

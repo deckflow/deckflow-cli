@@ -85,6 +85,7 @@ export async function folderPath(
 }
 
 type UploadState = {
+  ifVersion?: string;
   kind: "upload";
   credentialScope?: string;
   endpoint: string;
@@ -453,6 +454,7 @@ export async function finishFile(
   return job.file;
 }
 export type UploadOptions = {
+  ifVersion?: string;
   folder?: string;
   name?: string;
   idempotencyKey?: string;
@@ -484,6 +486,7 @@ export async function replayUpload(
     name: string;
     key: string;
     targetId?: string;
+    ifVersion?: string;
   },
 ) {
   const id = await keyedUploadId(ctx, target.key);
@@ -491,6 +494,7 @@ export async function replayUpload(
   if (!previous) return;
   const state = await loadOperation(ctx, id, "upload");
   if (
+    state.ifVersion !== target.ifVersion ||
     state.path !== ctx.path(local) ||
     (state.name ?? basename(state.path)) !== target.name ||
     (state.folderId ?? null) !== target.folderId ||
@@ -661,6 +665,7 @@ export async function upload(
         throw usage(t("文件超过区域上传上限"));
       const state: UploadState = {
         kind: "upload",
+        ifVersion: opts.ifVersion,
         credentialScope: await ctx.credentialScope(),
         endpoint: await ctx.apiUrl(),
         spaceId,
@@ -694,6 +699,7 @@ export async function upload(
           "name",
           "ttlSeconds",
           "expectedCurrentRevisionId",
+          "ifVersion",
         ] as const;
         if (previous && fields.some((key) => previous[key] !== state[key]))
           throw new CliError(
