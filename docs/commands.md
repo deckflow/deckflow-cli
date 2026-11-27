@@ -73,3 +73,5 @@ deckflow doctor --ws WORKSPACE_ID --timeout 5 --json
 稳定检查项为 `config`、`api_url`、`credentials`、`identity_api`、`workspaces_api`、`workspace` 和 `workspace_api`。每项包含 `id`、`status`（`pass/fail/warning/skipped`）和机器码 `code`，失败或跳过项附带 `suggestion`；HTTP 错误附带 `http_status`。来源信息通过 `source` 返回，不输出配置或凭据内容。
 
 身份接口返回 401/403/404、但空间列表可读时，标记 `IDENTITY_ROUTE_RESTRICTED` 警告，避免误判全部凭据失效；其他检查继续执行。接口不支持返回 `NOT_IMPLEMENTED`；地址错误、认证失败、权限拒绝、缺少空间及后端不可用各有独立机器码。依赖缺失的远端检查标记 `DEPENDENCY_FAILED`。探测仅调用只读 API，不修改配置、不创建认证文件、不请求下载授权，不输出 Token、签名 URL 或服务端错误正文。
+
+`ops convert/render` 的 `--pages` 与 `--idempotency-key` 仅保留兼容解析，当前不支持，传入仍返回 `UNSUPPORTED_OPERATION`。`ops capabilities` 的 `supports_page_range` 和 `supports_idempotency_key` 均为 false。`view --page` 选择已有预览；`ops render` 始终渲染整份文件。

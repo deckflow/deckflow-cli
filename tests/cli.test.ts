@@ -3829,3 +3829,36 @@ describe("issue 32: diagnostics", () => {
     expect(await readdir(temp)).toEqual([]);
   });
 });
+
+it("issue 129 processing help and capabilities disclose unsupported flags", async () => {
+  for (const lang of ["en", "zh"])
+    for (const action of ["convert", "render"]) {
+      const help = await cli(["--lang", lang, "ops", action, "--help"]);
+      expect(help.stdout).toContain(
+        lang === "en" ? "Currently unsupported" : "当前不支持",
+      );
+    }
+  const caps = result(await cli(["ops", "capabilities", "--json"]));
+  for (const item of caps.items) {
+    expect(item.supports_page_range).toBe(false);
+    expect(item.supports_idempotency_key).toBe(false);
+  }
+  for (const args of [
+    ["--pages", "1-2"],
+    ["--idempotency-key", "same"],
+  ]) {
+    handler = (_, res) =>
+      json(res, { ...sampleFile, name: "slides.pptx", format: "pptx" });
+    const run = await cli([
+      "ops",
+      "render",
+      "id:f1",
+      "--to",
+      "webp",
+      ...args,
+      "--dry-run",
+      "--json",
+    ]);
+    expect(result(run, 2).code).toBe("UNSUPPORTED_OPERATION");
+  }
+});

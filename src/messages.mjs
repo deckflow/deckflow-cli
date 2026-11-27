@@ -1,4 +1,8 @@
 export default {
+  当前不支持处理任务的调用方幂等键:
+    "Currently unsupported: caller-supplied processing idempotency keys",
+  "当前不支持：处理任务始终处理整份文件":
+    "Currently unsupported: processing always handles the whole file",
   "无效版本 ID": "Invalid revision ID",
   诊断配置与连接: "Diagnose configuration and connectivity",
   读取指定历史版本: "Read a specific historical revision",

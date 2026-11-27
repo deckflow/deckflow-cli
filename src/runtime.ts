@@ -1581,11 +1581,15 @@ export function commands(root: Command, register: Register) {
       items: [
         {
           action: "convert",
+          supports_page_range: false,
+          supports_idempotency_key: false,
           input_formats: ["docx", "keynote"],
           output_formats: ["pdf"],
         },
         {
           action: "render",
+          supports_page_range: false,
+          supports_idempotency_key: false,
           input_formats: ["pptx", "docx", "pdf", "keynote"],
           output_formats: ["webp"],
         },
@@ -1800,10 +1804,15 @@ export function commands(root: Command, register: Register) {
         }
       },
       (c) =>
-        mutate(c)
+        c
+          .option("--if-version <version>")
+          .option(
+            "--idempotency-key <key>",
+            t("当前不支持处理任务的调用方幂等键"),
+          )
           .requiredOption("--to <format>")
           .option("--output <path>")
-          .option("--pages <range>")
+          .option("--pages <range>", t("当前不支持：处理任务始终处理整份文件"))
           .option("--force"),
     );
   }

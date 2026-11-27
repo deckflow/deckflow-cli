@@ -1,4 +1,6 @@
 declare const messages: {
+  当前不支持处理任务的调用方幂等键: string;
+  "当前不支持：处理任务始终处理整份文件": string;
   "无效版本 ID": string;
   诊断配置与连接: string;
   读取指定历史版本: string;
