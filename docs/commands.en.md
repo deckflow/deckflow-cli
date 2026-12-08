@@ -76,3 +76,13 @@ Stable check IDs are `config`, `api_url`, `credentials`, `identity_api`, `worksp
 If identity returns 401/403/404 while workspace listing succeeds, the identity check becomes an `IDENTITY_ROUTE_RESTRICTED` warning. Unsupported routes report `NOT_IMPLEMENTED`. Endpoint, authentication, permission, workspace and backend failures have distinct codes. Remote checks with unmet dependencies report `DEPENDENCY_FAILED`. Probes only call read APIs, never change configuration, create authentication files or request download grants, and omit tokens, signed URLs and server error bodies.
 
 For `ops convert/render`, `--pages` and `--idempotency-key` remain accepted for compatibility but are unsupported and return `UNSUPPORTED_OPERATION`. Both `supports_page_range` and `supports_idempotency_key` are false in `ops capabilities`. `view --page` selects an existing preview; `ops render` processes the whole file.
+
+## Share, temporary links and tools
+
+`share list/get/create/update/revoke/delete/open` manage share pages. `share item list/get/add/update/remove/reorder` manage documents and sections. Writes require confirmation or `--yes`; `--dry-run` previews changes. Item reorder accepts `--input` JSON containing the complete ordered `itemIds` array. Item operations use the current page rowVersion and report concurrent edits.
+
+`temp-link create/list/get/update/delete <file> [link-id]` accepts a workspace path or `id:<id>`. Updates accept `--label`, `--allow-download true|false`, `--allow-feedback true|false`, and `--ttl 3|24|48`. An explicit ttl resets expiry from the update time. Omitted ttl preserves expiry. Expired links cannot be renewed. Creation and updates accept `--idempotency-key` for replay.
+
+`tool capabilities/create/batch/list/get/delivery/format-interest <tool-id>` exposes all seven service operations. Create takes a local file. Batch takes `--input` JSON with a `jobs` array of `{ "file": "local-path", "params": {} }`. Get and delivery take a job ID. List accepts `--cursor`. Format-interest takes an extension such as `.xyz` and sends feedback only when explicitly invoked.
+
+Task credentials are stored locally with private permissions. Use the same `DECKFLOW_JOB_TOKEN` when submitting and accessing a task from another machine, together with the original account. Create, batch and delivery accept `--idempotency-key`; repeat uncertain requests with the same key and unchanged inputs. Delivery returns expiring download URLs and remaining delivery count. Ordinary output and JSON never include task tokens.

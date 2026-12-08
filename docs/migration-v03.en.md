@@ -34,3 +34,5 @@ Legacy share/album/api/action commands are removed. `--space` becomes `--ws`; `D
 Future backend work: trash; atomic overwrite and simultaneous move/rename; cross-file/folder unique names; workspace slugs, creation, deletion and statistics; lexical/hybrid controls; answer sessions; complete cached text APIs; job listing/cancellation; media processing and structured Office APIs.
 
 SDK source generation currently has an upstream embed.query type issue. Local adaptation uses existing dist-sdk; the method manifest is generated from installed SDK runtime/declaration intersections. After upgrades run contracts/typecheck/test/pack:check. Never skip typechecking when publishing.
+
+Share page and item management are available through `share`. Temporary link CRUD uses `temp-link`, and tool jobs use `tool`.

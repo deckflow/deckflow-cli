@@ -155,6 +155,9 @@ describe("v0.3 contract", () => {
       "version",
       "pptx",
       "docx",
+      "share",
+      "temp-link",
+      "tool",
     ])
       expect(run.stdout).toMatch(new RegExp("\\n  " + name + "[ \\[]"));
     for (const name of [
@@ -163,7 +166,6 @@ describe("v0.3 contract", () => {
       "space",
       "upload",
       "download",
-      "share",
       "album",
       "api",
       "open",
@@ -3907,4 +3909,169 @@ it("issue 129 processing help and capabilities disclose unsupported flags", asyn
     ]);
     expect(result(run, 2).code).toBe("UNSUPPORTED_OPERATION");
   }
+});
+
+it("manages a published share item using the current row version", async () => {
+  handler = (req, res, path, body) => {
+    if (path === "/api/spaces/ws/share-pages/page1" && req.method === "GET")
+      return json(res, {
+        page: { id: "page1", rowVersion: 7 },
+        items: [],
+        gates: [],
+        hasGates: false,
+      });
+    if (
+      path === "/api/spaces/ws/share-pages/page1/items" &&
+      req.method === "POST"
+    ) {
+      expect(JSON.parse(body.toString())).toMatchObject({
+        type: "section",
+        title: "Overview",
+        rowVersion: 7,
+      });
+      return json(res, { item: { id: "section1" }, rowVersion: 8 });
+    }
+  };
+  expect(
+    result(
+      await cli([
+        "share",
+        "item",
+        "add",
+        "page1",
+        "--type",
+        "section",
+        "--title",
+        "Overview",
+        "--yes",
+        "--json",
+      ]),
+    ),
+  ).toMatchObject({ rowVersion: 8 });
+});
+
+it("updates a temporary link with explicit false and preserves omitted ttl", async () => {
+  handler = (req, res, path, body) => {
+    if (path === "/api/spaces/ws/files/f1") return json(res, sampleFile);
+    if (
+      path === "/api/spaces/ws/files/f1/temporary-links/link1" &&
+      req.method === "PUT"
+    ) {
+      const payload = JSON.parse(body.toString());
+      expect(payload.allowDownload).toBe(false);
+      expect(payload.ttl).toBeUndefined();
+      return json(res, {
+        id: "link1",
+        url: "https://example.com/t/original",
+        expiresAt: "2027-01-01T00:00:00Z",
+        allowDownload: false,
+      });
+    }
+  };
+  expect(
+    result(
+      await cli([
+        "temp-link",
+        "update",
+        "id:f1",
+        "link1",
+        "--allow-download",
+        "false",
+        "--yes",
+        "--json",
+      ]),
+    ),
+  ).toMatchObject({ allowDownload: false });
+});
+
+it("uploads a tool file and reuses its private task token across processes", async () => {
+  const file = join(temp, "image.png");
+  await writeFile(file, "image-content");
+  let taskToken: string | undefined;
+  handler = (req, res, path, body) => {
+    if (path === "/api/tools/ocr-media/jobs" && req.method === "POST") {
+      taskToken = String(req.headers["job-access-token"]);
+      expect(taskToken.length).toBeGreaterThanOrEqual(43);
+      expect(req.headers["idempotency-key"]).toBe("stable-key");
+      expect(req.headers["content-type"]).toContain("multipart/form-data");
+      expect(body.toString()).toContain("image-content");
+      return json(
+        res,
+        {
+          data: { job_id: "job1", status: "queued" },
+          meta: { poll_after_ms: 2000 },
+        },
+        202,
+      );
+    }
+    if (path === "/api/tools/ocr-media/jobs/job1") {
+      expect(req.headers["job-access-token"]).toBe(taskToken);
+      return json(res, {
+        data: { job_id: "job1", status: "succeeded" },
+        meta: { poll_after_ms: 2000 },
+      });
+    }
+  };
+  const created = await cli([
+    "tool",
+    "create",
+    "ocr-media",
+    file,
+    "--idempotency-key",
+    "stable-key",
+    "--yes",
+    "--json",
+  ]);
+  expect(result(created)).toMatchObject({ data: { job_id: "job1" } });
+  expect(created.stdout).not.toContain(taskToken);
+  expect(
+    result(await cli(["tool", "get", "ocr-media", "job1", "--json"])),
+  ).toMatchObject({ data: { status: "succeeded" } });
+});
+
+it("previews tool submissions without uploading files or saving task secrets", async () => {
+  const run = await cli([
+    "tool",
+    "create",
+    "ocr-media",
+    "missing.png",
+    "--dry-run",
+    "--json",
+  ]);
+  expect(result(run)).toMatchObject({ dryRun: true, operation: "tool.create" });
+  expect(requests).toEqual([]);
+  expect(await readdir(temp)).not.toContain("deckflow");
+});
+
+it("keeps task credentials stable when replaying the same submission", async () => {
+  const file = join(temp, "image.png");
+  await writeFile(file, "content");
+  const tokens: unknown[] = [];
+  handler = (req, res, path) => {
+    if (path === "/api/tools/ocr-media/jobs") {
+      tokens.push(req.headers["job-access-token"]);
+      return json(
+        res,
+        {
+          data: { job_id: "job1", status: "queued" },
+          meta: { poll_after_ms: 2000 },
+        },
+        202,
+      );
+    }
+  };
+  const args = [
+    "tool",
+    "create",
+    "ocr-media",
+    file,
+    "--idempotency-key",
+    "replay-key",
+    "--yes",
+    "--json",
+  ];
+  result(await cli(args));
+  result(await cli(args));
+  expect(tokens).toHaveLength(2);
+  expect(tokens[0]).toBe(tokens[1]);
 });

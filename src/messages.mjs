@@ -1,4 +1,7 @@
 export default {
+  "管理分享、临时链接和工具任务":
+    "Manage shares, temporary links and tool tasks",
+  缺少目标参数: "Missing target argument",
   当前不支持处理任务的调用方幂等键:
     "Currently unsupported: caller-supplied processing idempotency keys",
   "当前不支持：处理任务始终处理整份文件":

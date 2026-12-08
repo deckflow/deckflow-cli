@@ -75,3 +75,13 @@ deckflow doctor --ws WORKSPACE_ID --timeout 5 --json
 身份接口返回 401/403/404、但空间列表可读时，标记 `IDENTITY_ROUTE_RESTRICTED` 警告，避免误判全部凭据失效；其他检查继续执行。接口不支持返回 `NOT_IMPLEMENTED`；地址错误、认证失败、权限拒绝、缺少空间及后端不可用各有独立机器码。依赖缺失的远端检查标记 `DEPENDENCY_FAILED`。探测仅调用只读 API，不修改配置、不创建认证文件、不请求下载授权，不输出 Token、签名 URL 或服务端错误正文。
 
 `ops convert/render` 的 `--pages` 与 `--idempotency-key` 仅保留兼容解析，当前不支持，传入仍返回 `UNSUPPORTED_OPERATION`。`ops capabilities` 的 `supports_page_range` 和 `supports_idempotency_key` 均为 false。`view --page` 选择已有预览；`ops render` 始终渲染整份文件。
+
+## 分享页、临时链接和工具
+
+`share list/get/create/update/revoke/delete/open` 管理分享页。`share item list/get/add/update/remove/reorder` 管理页内文档和分区。写操作沿用交互确认、`--yes` 和 `--dry-run`。排序通过 `--input` 提交完整有序的 `itemIds` 数组，更新使用页面版本号并报告并发冲突。
+
+`temp-link create/list/get/update/delete <file> [link-id]` 支持文件绝对路径或 `id:<id>`。创建和修改支持 `--label`、`--allow-download true|false`、`--allow-feedback true|false`、`--ttl 3|24|48`。显式指定 ttl 时从修改时起重新计时，省略时保留原到期时间；过期链接不能续期。创建和修改可以通过 `--idempotency-key` 重放同一次请求。
+
+`tool capabilities/create/batch/list/get/delivery/format-interest <tool-id>` 提供七个主服务工具入口。create 接收一个本地文件；batch 通过 `--input` 接收 JSON，jobs 数组每项为 `{ "file": "本地路径", "params": {} }`。get、delivery 接收任务 ID，list 支持服务端 `--cursor`。format-interest 接收 `.xyz` 这样的扩展名，仅在显式调用时反馈格式需求。
+
+任务令牌保存在本机私有文件中。跨机器使用时，提交和后续访问均提供同一个 `DECKFLOW_JOB_TOKEN`，并使用原账号。创建、批量创建和领取均支持 `--idempotency-key`；响应不明时使用同一键和原参数重试。delivery 返回有期限的下载地址和剩余领取次数。任务令牌不会进入普通结果、JSON 或错误日志。

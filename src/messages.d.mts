@@ -1,4 +1,6 @@
 declare const messages: {
+  "管理分享、临时链接和工具任务": string;
+  缺少目标参数: string;
   当前不支持处理任务的调用方幂等键: string;
   "当前不支持：处理任务始终处理整份文件": string;
   "无效版本 ID": string;

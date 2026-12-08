@@ -29,6 +29,9 @@ export function redactCredentials(value: string) {
     value = value.split(credential).join("[REDACTED]");
   return value;
 }
+export function registerSecret(value: string) {
+  credentialValues.add(value);
+}
 export class CliError extends Error {
   constructor(
     public code: string,
@@ -220,6 +223,8 @@ export type ApiCall = <M extends Method>(
   method: M,
   params: Params<M>,
   signal?: AbortSignal,
+  headers?: HeadersInit,
+  files?: readonly { file: Blob; filename?: string }[],
 ) => Promise<Result<M>>;
 export type LocalAccount = {
   id: string;
@@ -567,6 +572,14 @@ export class Context {
     if (!value) throw usage(t("请配置 DECKFLOW_WEB_URL 或 config set webUrl"));
     return endpoint(value, t("Web 地址"));
   }
+  async taskCredentialScope() {
+    const url = await this.apiUrl();
+    if (!this.env.DECKFLOW_TOKEN) {
+      const account = await this.localAccount(url);
+      if (account) return account.id;
+    }
+    return this.credentialScope();
+  }
   async credentialScope() {
     const url = await this.apiUrl();
     const token =
@@ -626,6 +639,8 @@ export class Context {
       method: M,
       params: Params<M>,
       signal?: AbortSignal,
+      headers?: HeadersInit,
+      files?: readonly { file: Blob; filename?: string }[],
     ) => {
       const timeout = AbortSignal.timeout(this.requestMs);
       if (this.opts.verbose) process.stderr.write(`DeckBase: ${method}\n`);
@@ -633,7 +648,17 @@ export class Context {
         ? AbortSignal.any([signal, timeout])
         : timeout;
       try {
-        return await client.call(method, params, { signal: requestSignal });
+        return files
+          ? await client.uploadTool(
+              method as "tool.create",
+              params as Params<"tool.create">,
+              files,
+              { signal: requestSignal, headers },
+            )
+          : await client.call(method, params, {
+              signal: requestSignal,
+              headers,
+            });
       } catch (error) {
         const e = error as {
           status?: number;
@@ -647,7 +672,7 @@ export class Context {
           (e.name === "TypeError" && e.cause);
         if (!isRead(method) || !transient || requestSignal.aborted) throw error;
         await sleep(250, undefined, { signal: requestSignal });
-        return client.call(method, params, { signal: requestSignal });
+        return client.call(method, params, { signal: requestSignal, headers });
       }
     };
   }

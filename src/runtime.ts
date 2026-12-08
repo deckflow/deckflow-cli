@@ -1,3 +1,4 @@
+import { featureCommands } from "./features.js";
 import { doctor } from "./doctor.js";
 import { t } from "./i18n.mjs";
 import { Command } from "commander";
@@ -258,7 +259,7 @@ async function directory(ctx: Context, path: string) {
     return fail("NOT_A_DIRECTORY", t("目标不是目录"));
   return row;
 }
-async function file(ctx: Context, path: string) {
+export async function file(ctx: Context, path: string) {
   const row = await resolveObject(ctx, path, "file");
   if (row.kind !== "file") return fail("TYPE_MISMATCH", t("需要文件"));
   return row;
@@ -387,15 +388,16 @@ export function commands(root: Command, register: Register) {
   const isolated = new Command();
   legacy(isolated, (cmd, run) => {
     if (
-      ["auth", "config"].includes(cmd.parent?.name() ?? "") ||
+      ["auth", "config", "share"].includes(cmd.parent?.name() ?? "") ||
       cmd.name() === "status"
     )
       register(cmd, run);
   });
   for (const cmd of isolated.commands.filter((c) =>
-    ["auth", "config", "status"].includes(c.name()),
+    ["auth", "config", "status", "share"].includes(c.name()),
   ))
     root.addCommand(cmd);
+  featureCommands(root, register);
   const add = (
     parent: Command,
     syntax: string,

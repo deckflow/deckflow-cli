@@ -31,7 +31,7 @@ deckflow --version
 | usage                          | ws usage/quota/balance                      |
 | open 文件                      | view FILE --url                             |
 
-share/album/api/action 等旧业务入口已移除。`--space` 改为 `--ws`，`DECKFLOW_SPACE` 改为 `DECKFLOW_WORKSPACE`，timeout 改为整数秒。JSON 失败从 stderr 移到 stdout，并使用 ok/error/meta envelope；旧退出码映射不再适用。
+本次重新接入 share 及页内条目管理，并新增 temp-link 和 tool 命令。album/api/action 等旧业务入口已移除。`--space` 改为 `--ws`，`DECKFLOW_SPACE` 改为 `DECKFLOW_WORKSPACE`，timeout 改为整数秒。JSON 失败从 stderr 移到 stdout，并使用 ok/error/meta envelope；旧退出码映射不再适用。
 
 后端后续工作：回收站；原子覆盖及移动并改名；跨文件目录名称唯一约束；空间 slug/创建/删除/统计；lexical/hybrid 控制；问答会话；完整缓存文本接口；任务列表及取消；媒体处理和结构化 Office API。
 
