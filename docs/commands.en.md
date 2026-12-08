@@ -41,7 +41,7 @@ deckflow ops convert /Reports/report.docx --to pdf --output /Reports/export.pdf 
 
 Listings default to 50 entries; `--limit` accepts 1–100. Continue with `--cursor`. Cursors are bound to scope and filters. Offset adaptation does not provide snapshot consistency; large directory traversals read all accessible metadata.
 
-Plain and JSON `ls` entries retain only id, name, kind, path and available format and updatedAt fields. Recursive output uses the same fields. Use `info` for full metadata; neither command exposes the internal `version` token.
+Plain and JSON `ls` entries retain only id, name, kind, path and available format and updatedAt fields. Recursive output uses the same fields. Use `info` for full metadata; object output (including `mkdir`, `mv`, `find` and directory copy previews) does not expose the internal `version` token. `rowVersion` is retained in full metadata for backend concurrency control.
 
 `--if-version` accepts an object version token; stale revisions are not silently refreshed. `--dry-run` submits no jobs or resource writes. Permanent deletion and restoration require `--yes` or interactive confirmation. `--timeout` is positive integer seconds, default 30. `--wait-timeout` accepts a duration such as 10m, default 10m.
 

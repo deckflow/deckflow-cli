@@ -2113,6 +2113,7 @@ it("issue 94: returns the committed move response without a fallible readback", 
   const data = result(
     await cli(["mv", "/" + sampleFile.name, "/renamed.pdf", "--json"]),
   );
+  expect(data).not.toHaveProperty("version");
   expect(data).toMatchObject({
     id: "f1",
     path: "/renamed.pdf",
@@ -2146,11 +2147,51 @@ it("issue 87: nested mkdir traverses each parent only once", async () => {
     return json(res, { rows: [], count: 0 });
   };
   const path = "/" + Array.from({ length: 12 }, (_, i) => "d" + i).join("/");
-  expect(result(await cli(["mkdir", path, "--parents", "--json"])).path).toBe(
-    path,
-  );
+  const created = result(await cli(["mkdir", path, "--parents", "--json"]));
+  expect(created.path).toBe(path);
+  expect(created).not.toHaveProperty("version");
+  expect(created.rowVersion).toBe(1);
   expect(folders).toHaveLength(12);
   expect(requests.filter((r) => r.method === "GET")).toHaveLength(24);
+});
+
+it("omits internal tokens from existing mkdir results and copy previews", async () => {
+  handler = (_, res, path) => {
+    if (path.includes("/folders")) {
+      const parent = new URL(base + path).searchParams.get("parentId");
+      const rows =
+        parent === "d1"
+          ? [{ id: "child", name: "Child", parentId: "d1", rowVersion: 2 }]
+          : parent
+            ? []
+            : [{ id: "d1", name: "Source", parentId: null, rowVersion: 1 }];
+      return json(res, { rows, count: rows.length });
+    }
+    return json(res, { rows: [], count: 0 });
+  };
+  expect(
+    result(await cli(["mkdir", "/Source", "--parents", "--json"])),
+  ).not.toHaveProperty("version");
+  const plain = await cli(["mkdir", "/Source", "--parents"]);
+  expect(plain.code).toBe(0);
+  expect(plain.stdout).not.toContain("version:");
+  const preview = result(
+    await cli([
+      "cp",
+      "/Source",
+      "/Target",
+      "--recursive",
+      "--dry-run",
+      "--json",
+    ]),
+  );
+  expect(preview.items).toHaveLength(1);
+  expect(preview.items[0]).not.toHaveProperty("version");
+  expect(preview.items[0].rowVersion).toBe(2);
+  const found = result(await cli(["find", "/Source", "--json"]));
+  expect(found.items).toHaveLength(1);
+  expect(found.items[0]).not.toHaveProperty("version");
+  expect(requests.every((r) => r.method === "GET")).toBe(true);
 });
 
 it("issue 86: mkdir parents recovers a concurrently created parent", async () => {

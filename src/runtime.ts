@@ -282,6 +282,9 @@ async function destination(ctx: Context, path: string, name: string) {
     target,
   };
 }
+function objectOutput({ version: _version, ...row }: ObjectRow) {
+  return row;
+}
 function guard(row: ObjectRow, o: Options) {
   if (o.ifVersion !== undefined && o.ifVersion !== row.version)
     fail("VERSION_CONFLICT", t("对象版本已变化"), 6);
@@ -465,7 +468,7 @@ export function commands(root: Command, register: Register) {
     (c) => paginate(c).option("--recursive"),
   );
   add(root, "info <object>", t("读取对象信息"), async (ctx, [path]) => {
-    const { version: _version, ...row } = await resolveObject(ctx, path);
+    const row = objectOutput(await resolveObject(ctx, path));
     if (row.kind === "directory") return row;
     const api = await ctx.client();
     if (!row.currentRevisionId)
@@ -643,14 +646,7 @@ export function commands(root: Command, register: Register) {
         result = { ...row, kind: "directory", path: current, workspace_id: ws };
       }
       if (ctx.opts.dryRun) return { dry_run: true, path };
-      result!.version = Buffer.from(
-        JSON.stringify({
-          id: result!.id,
-          row: result!.rowVersion,
-          revision: null,
-        }),
-      ).toString("base64url");
-      return result;
+      return objectOutput(result!);
     },
     (c) => c.option("--parents"),
   );
@@ -812,14 +808,7 @@ export function commands(root: Command, register: Register) {
           parentId: d.parentId,
         });
       const result = { ...row, ...updated, path: d.path };
-      result.version = Buffer.from(
-        JSON.stringify({
-          id: result.id,
-          row: result.rowVersion,
-          revision: result.currentRevisionId ?? null,
-        }),
-      ).toString("base64url");
-      return result;
+      return objectOutput(result);
     },
     (c) => mutate(c).option("--force"),
   );
@@ -849,7 +838,11 @@ export function commands(root: Command, register: Register) {
       const entries =
         row.kind === "directory" ? await tree(ctx, row, true) : [];
       if (ctx.opts.dryRun)
-        return { dry_run: true, destination: d.path, items: entries };
+        return {
+          dry_run: true,
+          destination: d.path,
+          items: entries.map(objectOutput),
+        };
       const api = await ctx.client(),
         spaceId = await ctx.space();
       const copy = async (
@@ -1281,7 +1274,7 @@ export function commands(root: Command, register: Register) {
           );
         }
       const result = listing(
-        rows,
+        rows.map(objectOutput),
         o,
         JSON.stringify([
           await ctx.apiUrl(),
