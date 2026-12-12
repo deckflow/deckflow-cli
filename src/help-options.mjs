@@ -1,4 +1,9 @@
 export default {
+  "--title": "标题",
+  "--files": "文档 ID 列表，逗号分隔",
+  "--file": "工作区文档路径或 ID",
+  "--input": "从文件或标准输入读取 JSON",
+  "--cursor": "下一页游标",
   "--recursive": "递归处理目录",
   "--parents": "同时创建父目录",
   "--force": "覆盖已有目标（需此命令支持）",

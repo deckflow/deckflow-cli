@@ -2,7 +2,7 @@
 
 [中文](commands.md) | **English**
 
-All commands support `--json`; consult each command's `--help`. Remote objects accept absolute workspace paths or `id:<id>`. Local paths apply only to put/get. Relative remote paths are unsupported.
+All commands support `--json`; consult each command's `--help`. Remote objects accept absolute workspace paths or `id:<id>`. Local paths apply to transfers and app input files. Relative remote paths are unsupported.
 
 Use `--lang en|zh|auto`, `DECKFLOW_LANG`, or `config set lang en|zh|auto` to select a language. These sources take precedence in that order; `auto` selects the system language. See [language configuration](../README.md#language).
 
@@ -26,6 +26,10 @@ Use `--lang en|zh|auto`, `DECKFLOW_LANG`, or `config set lang en|zh|auto` to sel
 | ops               | capabilities, convert --to pdf, render --to webp; --output creates managed files                                 |
 | jobs              | status/result accept portable dfj1 handles; ls/cancel unsupported                                                |
 | version           | ls and restore --to REVISION_ID; restoring creates a new revision                                                |
+| share             | Create or disable temporary links for a document                                                                 |
+| page              | Manage pages, documents, sections and their order                                                                |
+| album             | Manage workspace albums and subscriptions. See SDK limits below.                                                 |
+| app               | Run apps, inspect jobs and retrieve results                                                                      |
 | pptx / docx       | capabilities; structural info unimplemented                                                                      |
 
 `ws new/rm/stats`, workspace descriptions, answer sessions and whole-file extract/resize/crop/trim/transcribe/thumbnail are strict placeholders. Public roles are manager and teammate. Member management uses user IDs; email resolution is unsupported.
@@ -77,12 +81,85 @@ If identity returns 401/403/404 while workspace listing succeeds, the identity c
 
 For `ops convert/render`, `--pages` and `--idempotency-key` remain accepted for compatibility but are unsupported and return `UNSUPPORTED_OPERATION`. Both `supports_page_range` and `supports_idempotency_key` are false in `ops capabilities`. `view --page` selects an existing preview; `ops render` processes the whole file.
 
-## Share, temporary links and tools
+## Temporary document sharing
 
-`share list/get/create/update/revoke/delete/open` manage share pages. `share item list/get/add/update/remove/reorder` manage documents and sections. Writes require confirmation or `--yes`; `--dry-run` previews changes. Item reorder accepts `--input` JSON containing the complete ordered `itemIds` array. Item operations use the current page rowVersion and report concurrent edits.
+```sh
+deckflow share doc_123
+deckflow share /Reports/report.pdf --ttl 48h --label "AI Weekly" --feedback --download --json
+url="$(deckflow share id:doc_123 --ttl 3h)"
+deckflow share doc_123 --off --json
+```
 
-`temp-link create/list/get/update/delete <file> [link-id]` accepts a workspace path or `id:<id>`. Updates accept `--label`, `--allow-download true|false`, `--allow-feedback true|false`, and `--ttl 3|24|48`. An explicit ttl resets expiry from the update time. Omitted ttl preserves expiry. Expired links cannot be renewed. Creation and updates accept `--idempotency-key` for replay.
+Pass a document ID, `id:<id>` or an absolute workspace path. Each call creates a distinct link. The default is read-only access for 24 hours. The only lifetimes are `3h`, `24h` and `48h`. Links show the active revision and allow up to three browser identities. `--download` and `--feedback` grant separate permissions. A label is a private note. Creating a link sends nothing to the recipient.
 
-`tool capabilities/create/batch/list/get/delivery/format-interest <tool-id>` exposes all seven service operations. Create takes a local file. Batch takes `--input` JSON with a `jobs` array of `{ "file": "local-path", "params": {} }`. Get and delivery take a job ID. List accepts `--cursor`. Format-interest takes an extension such as `.xyz` and sends feedback only when explicitly invoked.
+**`--off` closes all active links for this document, including links created on the web.** It cannot be combined with creation flags. Repeating it succeeds with a count of zero. Pages, albums, workspace membership, other documents and feedback are unaffected. Manage individual links on the web.
+
+Neither operation prompts. Success prints only the server URL and a newline or a short confirmation for `--off`. Treat links as secrets. [Automation](automation.en.md) covers JSON, error output and retries.
+
+## Share pages
+
+```sh
+deckflow page create "AI Research" --files doc_123,doc_456
+deckflow page ls
+deckflow page info PAGE_ID
+deckflow page add PAGE_ID DOC_ID
+deckflow page remove PAGE_ID DOC_ID
+deckflow page edit PAGE_ID
+deckflow page edit PAGE_ID --title "AI Weekly" --description "Research" --yes
+deckflow page edit PAGE_ID --input settings.json --dry-run
+deckflow page publish PAGE_ID
+deckflow page open PAGE_ID --url
+deckflow page unpublish PAGE_ID
+deckflow page delete PAGE_ID
+```
+
+Create a draft with a title and optional `--files` list or `--input` configuration. If a batch stops, check its result for the page ID and remaining files. Use page IDs from `page ls`. Add and remove accept the same document references as `share`. Removing a reference leaves the source file intact. Use `page open` to launch the browser and `--url` to print the address.
+
+`page edit` prompts for title and description in an interactive terminal. Enter keeps a value. In scripts, use flags or pass a JSON object with `--input file.json` or `--input -`. Flags override JSON. Change publication state only with `publish` or `unpublish`. Page and album writes require confirmation or `--yes`. Use `--dry-run` for a preview.
+
+```sh
+deckflow page item list PAGE_ID
+deckflow page item get PAGE_ID ITEM_ID
+deckflow page item add PAGE_ID --type section --title "Research"
+deckflow page item add PAGE_ID --type document --file /Reports/report.pdf
+deckflow page item update PAGE_ID ITEM_ID --title "Results"
+deckflow page item reorder PAGE_ID --input order.json
+deckflow page item remove PAGE_ID ITEM_ID
+```
+
+Use item IDs from `page item list`. For reordering supply the full ordered set, for example `{"itemIds":["section1","item2"]}`. Item edits use the current page version. Reload the page after a conflict.
+
+## Albums
+
+```sh
+deckflow album create "AI Weekly" --source /research --dry-run
+deckflow album ls
+deckflow album publish ALBUM_ID
+deckflow album subscribe ALBUM_ID
+deckflow album subscribers ALBUM_ID
+deckflow album unpublish ALBUM_ID
+deckflow album delete ALBUM_ID
+```
+
+`--source` accepts a workspace directory such as `/research` or `id:FOLDER_ID`. A local path like `./research` is invalid. The CLI never uploads this directory. Publication uses the service's resume and pause operations. The service controls access. `subscribe` acts as the current user. `subscribers` lists subscriptions for managers.
+
+**SDK limitations.** Draft creation supports validation and preview only. The current SDK creates active albums and lacks a self-service unsubscribe operation. Actual `album create` and `album unsubscribe ALBUM_ID` return `UNSUPPORTED_OPERATION`. No active album is created and no administrative revocation is attempted.
+
+## Shell completion
+
+For a global npm installation, use the lines for your shell. For a local build, use the repository's `dist` directory instead.
+
+```sh
+# Bash
+source "$(npm root -g)/@deckflow/deckflow-cli/dist/deckflow.bash"
+
+# Zsh
+fpath=("$(npm root -g)/@deckflow/deckflow-cli/dist" $fpath)
+autoload -Uz compinit && compinit
+```
+
+## Apps
+
+`app capabilities/create/batch/list/get/delivery/format-interest <app-id>` exposes all seven service operations. Create takes a local file. Batch takes `--input` JSON with a `jobs` array of `{ "file": "local-path", "params": {} }`. Get and delivery take a job ID. List accepts `--cursor`. Format-interest takes an extension such as `.xyz` and sends feedback only when explicitly invoked.
 
 Task credentials are stored locally with private permissions. Use the same `DECKFLOW_JOB_TOKEN` when submitting and accessing a task from another machine, together with the original account. Create, batch and delivery accept `--idempotency-key`; repeat uncertain requests with the same key and unchanged inputs. Delivery returns expiring download URLs and remaining delivery count. Ordinary output and JSON never include task tokens.

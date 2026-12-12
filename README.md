@@ -2,7 +2,7 @@
 
 **English** | [简体中文](README.zh-CN.md)
 
-`deckflow` is a DeckBase file CLI for developers, agents and CI. It manages files and directories, searches content, reads existing text and visual previews, submits processing jobs and manages revisions. The current package version is `0.3.1`, using the v0.3 command contract.
+`deckflow` is a DeckBase file CLI for developers, agents and CI. It manages files and directories, searches content, reads existing text and visual previews, submits processing jobs and manages revisions. The current package version is `0.4.0`.
 
 ## Installation
 
@@ -13,7 +13,7 @@ npm install -g @deckflow/deckflow-cli --registry=https://registry.npmjs.org
 deckflow --version
 ```
 
-Remove any existing GitHub Packages scope registry for `@deckflow` before using public npm. Existing users should read the [migration guide](docs/migration-v03.en.md). A local archive can also be installed with `npm install -g ./deckflow-deckflow-cli-0.3.1.tgz`. SDK runtime code is bundled.
+Remove any existing GitHub Packages scope registry for `@deckflow` before using public npm. Existing users should read the [migration guide](docs/migration-v03.en.md). A local archive can also be installed with `npm install -g ./deckflow-deckflow-cli-0.4.0.tgz`. SDK runtime code is bundled.
 
 GitHub Packages is an optional, independent publishing channel. Add the following to your user `.npmrc`, supply a GitHub PAT classic with package read access through the environment, then install:
 
@@ -64,7 +64,15 @@ Replace IDs with actual values. `ws use` persists the default workspace. Overrid
 
 Unavailable backend capabilities return `NOT_IMPLEMENTED` or `UNSUPPORTED_OPERATION`. Soft deletion is unavailable. Permanent deletion requires `rm --permanent` and confirmation. Processing returns artifacts unless `--output` requests managed files.
 
-With `--json`, success and failure each produce one JSON object on stdout; diagnostics go to stderr. Agents and CI should use `--no-input --json` and inspect `ok`, `error.code` and exit status.
+Use `app` for app jobs, `page` for share pages and `album` for workspace albums. See the [command reference](docs/commands.en.md) for draft creation and unsubscribe limits, and instructions for Bash and Zsh completion.
+
+```sh
+deckflow share /Reports/report.pdf --ttl 3h
+deckflow page create "AI Research"
+deckflow album ls
+```
+
+With `--json`, results go to stdout. A failed `share --json` writes its error to stderr and keeps stdout empty. Agents and CI should use `--no-input --json` and inspect `ok`, `error.code` and exit status.
 
 Browser login defaults to a dedicated workspace read/write CLI token, valid for 30 days and independently revocable with `auth logout --revoke`. It does not reuse or end your browser session. Use `auth login --with-token` to explicitly import an existing API key or compatible token (`--token-stdin` remains an alias). `DECKFLOW_TOKEN` overrides the active local account without being saved: unset it before login or switching. Use `auth accounts` and `auth switch --user ACCOUNT_ID` to manage accounts per API instance. See [authentication and migration](docs/auth-and-workspaces.en.md).
 
@@ -106,7 +114,7 @@ pnpm release          # Publish to public npm
 pnpm release --github # Publish to GitHub Packages
 ```
 
-After a successful publication, `pnpm release` creates a local tag matching the package version (for example, `v0.3.1`) without pushing it. An existing tag aborts the release before publication. `--github` skips tag creation. Add `--dry-run` to preview publication without creating a tag. Before publishing, run `pnpm ci:check` to check translations, formatting, types, tests and the installable package.
+After a successful publication, `pnpm release` creates a local tag matching the package version (for example, `v0.4.0`) without pushing it. An existing tag aborts the release before publication. `--github` skips tag creation. Add `--dry-run` to preview publication without creating a tag. Before publishing, run `pnpm ci:check` to check translations, formatting, types, tests and the installable package.
 
 The GitHub Actions workflow has been removed for now. Branch and version tag pushes do not automatically build or publish; use the local publishing commands above.
 

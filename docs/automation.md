@@ -6,7 +6,9 @@
 
 注入 `DECKFLOW_API_URL`、`DECKFLOW_TOKEN`、`DECKFLOW_WORKSPACE`，并使用 `--no-input --json`。并行 Agent 推荐显式使用 `--ws`。
 
-成功与失败均在 stdout 输出恰好一个 JSON 对象和末尾换行；诊断输出到 stderr。
+JSON 结果写入 stdout 并以换行结尾。唯一例外是 `share --json` 失败，此时错误对象写入 stderr，stdout 为空。诊断也写入 stderr，解析该流时请关闭 `--verbose`。
+
+`share` 的 `data` 包含 `id`、`doc_id`、`url`、`expires_at`、`label`、`allow_download` 和 `allow_feedback`。`share --off` 返回 `doc_id`、`deleted_count`。每次创建都使用独立幂等键。响应丢失时请先到 Web 核对，重复运行会创建另一条链接。`--off` 可以重复执行。
 
 ```json
 {

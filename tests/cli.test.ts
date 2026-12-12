@@ -156,8 +156,9 @@ describe("v0.3 contract", () => {
       "pptx",
       "docx",
       "share",
-      "temp-link",
-      "tool",
+      "app",
+      "album",
+      "page",
     ])
       expect(run.stdout).toMatch(new RegExp("\\n  " + name + "[ \\[]"));
     for (const name of [
@@ -166,7 +167,8 @@ describe("v0.3 contract", () => {
       "space",
       "upload",
       "download",
-      "album",
+      "tool",
+      "temp-link",
       "api",
       "open",
     ])
@@ -3976,7 +3978,7 @@ it("manages a published share item using the current row version", async () => {
   expect(
     result(
       await cli([
-        "share",
+        "page",
         "item",
         "add",
         "page1",
@@ -3989,40 +3991,6 @@ it("manages a published share item using the current row version", async () => {
       ]),
     ),
   ).toMatchObject({ rowVersion: 8 });
-});
-
-it("updates a temporary link with explicit false and preserves omitted ttl", async () => {
-  handler = (req, res, path, body) => {
-    if (path === "/api/spaces/ws/files/f1") return json(res, sampleFile);
-    if (
-      path === "/api/spaces/ws/files/f1/temporary-links/link1" &&
-      req.method === "PUT"
-    ) {
-      const payload = JSON.parse(body.toString());
-      expect(payload.allowDownload).toBe(false);
-      expect(payload.ttl).toBeUndefined();
-      return json(res, {
-        id: "link1",
-        url: "https://example.com/t/original",
-        expiresAt: "2027-01-01T00:00:00Z",
-        allowDownload: false,
-      });
-    }
-  };
-  expect(
-    result(
-      await cli([
-        "temp-link",
-        "update",
-        "id:f1",
-        "link1",
-        "--allow-download",
-        "false",
-        "--yes",
-        "--json",
-      ]),
-    ),
-  ).toMatchObject({ allowDownload: false });
 });
 
 it("uploads a tool file and reuses its private task token across processes", async () => {
@@ -4054,7 +4022,7 @@ it("uploads a tool file and reuses its private task token across processes", asy
     }
   };
   const created = await cli([
-    "tool",
+    "app",
     "create",
     "ocr-media",
     file,
@@ -4066,13 +4034,13 @@ it("uploads a tool file and reuses its private task token across processes", asy
   expect(result(created)).toMatchObject({ data: { job_id: "job1" } });
   expect(created.stdout).not.toContain(taskToken);
   expect(
-    result(await cli(["tool", "get", "ocr-media", "job1", "--json"])),
+    result(await cli(["app", "get", "ocr-media", "job1", "--json"])),
   ).toMatchObject({ data: { status: "succeeded" } });
 });
 
 it("previews tool submissions without uploading files or saving task secrets", async () => {
   const run = await cli([
-    "tool",
+    "app",
     "create",
     "ocr-media",
     "missing.png",
@@ -4102,7 +4070,7 @@ it("keeps task credentials stable when replaying the same submission", async () 
     }
   };
   const args = [
-    "tool",
+    "app",
     "create",
     "ocr-media",
     file,
@@ -4115,4 +4083,493 @@ it("keeps task credentials stable when replaying the same submission", async () 
   result(await cli(args));
   expect(tokens).toHaveLength(2);
   expect(tokens[0]).toBe(tokens[1]);
+});
+
+describe("document sharing", () => {
+  const filePath = "/api/spaces/ws/files/f1";
+  const links = filePath + "/temporary-links";
+  it("creates independent links and closes all active links without confirmation", async () => {
+    const keys = new Set<string>();
+    let count = 1; // Includes one link added on the web.
+    handler = (req, res, path, body) => {
+      if (path === filePath) return json(res, sampleFile);
+      expect(req.method).toBe("POST");
+      if (path === links + "/disable") {
+        expect(JSON.parse(body.toString())).toEqual({});
+        json(res, { deletedCount: count });
+        count = 0;
+        return;
+      }
+      expect(path).toBe(links);
+      const input = JSON.parse(body.toString());
+      expect(input.idempotencyKey).toBeTruthy();
+      keys.add(input.idempotencyKey);
+      count++;
+      const n = keys.size;
+      expect(input).toMatchObject(
+        n === 2
+          ? { ttl: 3, label: "张 总", allowDownload: true, allowFeedback: true }
+          : {
+              ttl: n === 3 ? 48 : 24,
+              allowDownload: false,
+              allowFeedback: false,
+            },
+      );
+      return json(res, {
+        id: "tl" + n,
+        url: "https://example.net/t/key" + n,
+        expiresAt: "2027-01-01T00:00:00Z",
+        label: input.label ?? null,
+        allowDownload: input.allowDownload,
+        allowFeedback: input.allowFeedback,
+        token_hash: "internal",
+        deviceLimit: 3,
+      });
+    };
+    expect(await cli(["share", "f1"])).toEqual({
+      code: 0,
+      stdout: "https://example.net/t/key1\n",
+      stderr: "",
+    });
+    expect(
+      result(
+        await cli([
+          "share",
+          "id:f1",
+          "--ttl",
+          "3h",
+          "--label",
+          "张 总",
+          "--download",
+          "--feedback",
+          "--json",
+        ]),
+      ),
+    ).toEqual({
+      id: "tl2",
+      doc_id: "f1",
+      url: "https://example.net/t/key2",
+      expires_at: "2027-01-01T00:00:00Z",
+      label: "张 总",
+      allow_download: true,
+      allow_feedback: true,
+    });
+    for (const deleted_count of [3, 0])
+      expect(result(await cli(["--json", "share", "f1", "--off"]))).toEqual({
+        doc_id: "f1",
+        deleted_count,
+      });
+    expect((await cli(["share", "--ttl=48h", "f1"])).stdout).toBe(
+      "https://example.net/t/key3\n",
+    );
+    expect((await cli(["--lang", "en", "share", "f1", "--off"])).stdout).toBe(
+      "Temporary links disabled.\n",
+    );
+    expect(keys.size).toBe(3);
+    expect(requests.filter((r) => r.path === links + "/disable")).toHaveLength(
+      3,
+    );
+  });
+  it("rejects invalid and conflicting flags locally and keeps stdout empty", async () => {
+    for (const flags of [
+      ["--ttl", "6h"],
+      ["--label", "x".repeat(65)],
+      ["--ttl", "0h"],
+      ["--ttl", "24"],
+      ["--off", "--ttl=24h"],
+      ["--off", "--label", "x"],
+      ["--download", "--off"],
+      ["--feedback", "--off"],
+      ["--devices", "3"],
+      ["--password", "private"],
+      ["--all"],
+      ["--revision", "1"],
+      ["--reset"],
+      ["--extend"],
+      ["--renew"],
+      ["f2"],
+    ]) {
+      const run = await cli(["share", "f1", ...flags, "--json"]);
+      expect(run.code, flags.join(" ")).toBe(2);
+      expect(run.stdout).toBe("");
+      expect(JSON.parse(run.stderr).error.code).toBe("INVALID_ARGUMENT");
+    }
+    expect(requests).toEqual([]);
+  });
+  it("protects old commands including options before operands", async () => {
+    for (const [args, hint] of [
+      [["tool", "list"], "deckflow app"],
+      [["temp-link", "delete", "f1", "t1"], "deckflow share"],
+      [["share", "list"], "page ls"],
+      [["share", "create", "--title", "X"], "page create"],
+      [["--ws", "ws", "share", "--ttl", "3h", "item", "get", "x"], "page item"],
+      [["share", "--", "get"], "page info"],
+    ] as const) {
+      const run = await cli([...args]);
+      expect(run.code).toBe(2);
+      expect(run.stderr).toContain(hint);
+    }
+    expect(requests).toEqual([]);
+  });
+  it("uses remote paths, previews without writes and supports reserved IDs via id:", async () => {
+    handler = (_, res, path) => {
+      if (path.startsWith("/api/spaces/ws/folders?"))
+        return json(res, { rows: [], count: 0 });
+      if (path.startsWith("/api/spaces/ws/files?"))
+        return json(res, { rows: [sampleFile], count: 1 });
+      if (path.endsWith("/files/list"))
+        return json(res, { ...sampleFile, id: "list" });
+    };
+    for (const [doc, id] of [
+      ["/" + sampleFile.name, "f1"],
+      ["id:list", "list"],
+    ]) {
+      expect(
+        result(await cli(["share", doc, "--dry-run", "--json"])),
+      ).toMatchObject({ doc_id: id, dryRun: true, ttl: 24 });
+    }
+    expect(requests.every((r) => r.method === "GET")).toBe(true);
+  });
+  it("does not retry an uncertain creation and redacts tokens in diagnostics", async () => {
+    handler = (_, res, path) =>
+      path === filePath
+        ? json(res, sampleFile)
+        : json(
+            res,
+            {
+              code: "FAILED",
+              data: { message: "https://example.net/t/do-not-log" },
+            },
+            503,
+          );
+    const run = await cli(["share", "f1", "--json"]);
+    expect(run.code).toBe(5);
+    expect(run.stdout).toBe("");
+    expect(run.stderr).not.toContain("do-not-log");
+    expect(JSON.parse(run.stderr).error.retryable).toBe(false);
+    expect(JSON.parse(run.stderr).ok).toBe(false);
+    expect(requests.filter((r) => r.method === "POST")).toHaveLength(1);
+  });
+  it("reports permission and missing-document failures without a success URL", async () => {
+    for (const status of [403, 404]) {
+      handler = (_, res) => json(res, {}, status);
+      const run = await cli(["share", "f1"]);
+      expect(run.stdout).toBe("");
+      expect(run.code).toBe(status === 403 ? 3 : 4);
+    }
+    expect(requests.every((r) => r.method === "GET")).toBe(true);
+  });
+});
+
+describe("pages", () => {
+  const path = "/api/spaces/ws/share-pages/p1";
+  const page = {
+    id: "p1",
+    slug: "example",
+    title: "Research",
+    description: "Original",
+    rowVersion: 7,
+  };
+  it("keeps draft status and carries forward versions when adding multiple files", async () => {
+    let v = 1;
+    handler = (req, res, url, body) => {
+      if (req.method === "GET") return json(res, sampleFile);
+      const obj = JSON.parse(body.toString());
+      if (url === "/api/spaces/ws/share-pages") {
+        expect(obj).toMatchObject({
+          title: "AI Research",
+          presentation: { theme: "#ffffff", lifecycle: "draft" },
+        });
+        return json(res, {
+          ...page,
+          rowVersion: v,
+          presentation: obj.presentation,
+        });
+      }
+      expect(url).toBe(path + "/items");
+      expect(obj).toEqual({ type: "document", fileId: "f" + v, rowVersion: v });
+      return json(res, { item: { id: "i" + v }, rowVersion: ++v });
+    };
+    const r = result(
+      await cli(
+        [
+          "page",
+          "create",
+          "AI Research",
+          "--files",
+          "f1,f2,f1",
+          "--input",
+          "-",
+          "--yes",
+          "--json",
+        ],
+        {},
+        temp,
+        JSON.stringify({
+          presentation: { theme: "#ffffff", lifecycle: "live" },
+        }),
+      ),
+    );
+    expect(r.presentation.lifecycle).toBe("draft");
+    expect(r.results).toHaveLength(2);
+    expect(v).toBe(3);
+  });
+  it("updates lifecycle, edits fields and manages document references using rowVersion", async () => {
+    const writes: unknown[] = [];
+    handler = (req, res, url, body) => {
+      if (url.endsWith("/files/f1")) return json(res, sampleFile);
+      if (req.method === "GET")
+        return json(res, {
+          page,
+          items: [{ id: "it1", type: "document", fileId: "f1" }],
+        });
+      writes.push([req.method, url, JSON.parse(body.toString())]);
+      return json(res, { ok: true });
+    };
+    for (const args of [
+      ["add", "p1", "f1"],
+      ["remove", "p1", "id:f1"],
+      ["edit", "p1", "--title", "New"],
+      ["publish", "p1"],
+      ["unpublish", "p1"],
+      ["item", "reorder", "p1", "--input", "-"],
+      ["delete", "p1"],
+    ]) {
+      result(
+        await cli(
+          ["page", ...args, "--yes", "--json"],
+          {},
+          temp,
+          '{"itemIds":["it1"]}',
+        ),
+      );
+    }
+    expect(writes).toEqual([
+      [
+        "POST",
+        path + "/items",
+        { type: "document", fileId: "f1", rowVersion: 7 },
+      ],
+      ["DELETE", path + "/items/it1", { rowVersion: 7 }],
+      ["PUT", path, { title: "New", rowVersion: 7 }],
+      ["PUT", path, { rowVersion: 7, presentation: { lifecycle: "live" } }],
+      ["PUT", path, { rowVersion: 7, presentation: { lifecycle: "paused" } }],
+      ["POST", path + "/items/reorder", { rowVersion: 7, itemIds: ["it1"] }],
+      ["DELETE", path, { rowVersion: 7 }],
+    ]);
+  });
+  it("supports page lookup, URL, list, item lookup and dry run", async () => {
+    handler = (_, res, url) =>
+      json(
+        res,
+        url === path
+          ? { page, items: [{ id: "i1", title: "First" }] }
+          : { rows: [page] },
+      );
+    const run = (...args: string[]) =>
+      cli(["page", ...args, "--json"]).then((r) => result(r));
+    expect((await run("info", "p1")).page).toEqual(page);
+    expect((await run("open", "p1", "--url")).url).toBe(
+      base + "/web/share/example",
+    );
+    expect((await run("ls")).rows).toHaveLength(1);
+    expect((await run("item", "get", "p1", "i1")).title).toBe("First");
+    expect(await run("item", "list", "p1")).toHaveLength(1);
+    expect(
+      (await run("edit", "p1", "--title", "new", "--dry-run")).dryRun,
+    ).toBe(true);
+    expect(requests.every((r) => r.method === "GET")).toBe(true);
+  });
+  it("preserves --input in either order with --no-input and reports version conflicts", async () => {
+    let updates = 0;
+    handler = (req, res, url, body) => {
+      if (req.method === "GET") return json(res, { page, items: [] });
+      expect(url).toBe(path);
+      expect(JSON.parse(body.toString())).toEqual({
+        title: "new",
+        description: "test",
+        rowVersion: 7,
+      });
+      updates++;
+      return json(res, {}, 409);
+    };
+    for (const flags of [
+      ["--input", "-", "--no-input"],
+      ["--no-input", "--input", "-"],
+    ]) {
+      const run = await cli(
+        ["page", "edit", "p1", ...flags, "--title", "new", "--yes", "--json"],
+        {},
+        temp,
+        '{"title":"original","description":"test"}',
+      );
+      expect(result(run, 4).code).toBe("VERSION_CONFLICT");
+    }
+    expect(updates).toBe(2);
+    result(
+      await cli(
+        ["page", "edit", "p1", "--input", "-", "--yes", "--json"],
+        {},
+        temp,
+        "invalid",
+      ),
+      2,
+    );
+    expect(updates).toBe(2);
+  });
+  it("reports progress when a draft's batch is only partially added", async () => {
+    let added = 0;
+    handler = (req, res, url) => {
+      if (req.method === "GET") return json(res, sampleFile);
+      if (url.endsWith("/share-pages")) return json(res, page);
+      return ++added === 1
+        ? json(res, { item: { id: "i1" }, rowVersion: 8 })
+        : json(res, {}, 409);
+    };
+    const error = result(
+      await cli([
+        "page",
+        "create",
+        "Draft",
+        "--files",
+        "f1,f2,f3",
+        "--yes",
+        "--json",
+      ]),
+      5,
+    );
+    expect(error.details.id).toBe("p1");
+    expect(error.details.results).toMatchObject([
+      { ok: true },
+      { ok: false },
+      { ok: false, error: { code: "NOT_ATTEMPTED" } },
+    ]);
+    expect(added).toBe(2);
+  });
+  it("avoids ambiguous removal, silent publication and waiting on stdin", async () => {
+    handler = (_, res, url) =>
+      json(res, url === path ? { page, items: [] } : sampleFile);
+    result(await cli(["page", "edit", "p1", "--json"]), 2);
+    expect(requests).toHaveLength(0);
+    result(
+      await cli(
+        ["page", "edit", "p1", "--input", "-", "--json", "--yes"],
+        {},
+        temp,
+        '{"status":"active"}',
+      ),
+      2,
+    );
+    result(await cli(["page", "remove", "p1", "f1", "--yes", "--json"]), 2);
+    expect(requests.every((r) => r.method === "GET")).toBe(true);
+  });
+});
+
+describe("workspace albums", () => {
+  it("maps album and subscriber operations without changing access policy", async () => {
+    handler = (_, res) => json(res, { title: "Weekly" });
+    for (const args of [
+      ["ls"],
+      ["publish", "a1"],
+      ["unpublish", "a1"],
+      ["subscribe", "a1"],
+      ["subscribers", "a1"],
+      ["delete", "a1"],
+    ]) {
+      result(await cli(["album", ...args, "--yes", "--json"]));
+    }
+    expect(requests.map((r) => [r.method, r.path.split("?")[0]])).toEqual([
+      ["GET", "/api/spaces/ws/albums"],
+      ["POST", "/api/spaces/ws/albums/a1/resume"],
+      ["POST", "/api/spaces/ws/albums/a1/pause"],
+      ["POST", "/api/albums/a1/subscribe"],
+      ["GET", "/api/spaces/ws/albums/a1/subscriptions"],
+      ["GET", "/api/spaces/ws/albums/a1"],
+      ["DELETE", "/api/spaces/ws/albums/a1"],
+    ]);
+  });
+  it("validates remote sources and never substitutes active creation or administrator revocation", async () => {
+    const folder = { id: "d1", name: "research", parentId: null };
+    handler = (_, res, url) =>
+      json(
+        res,
+        url.endsWith("/folders/d1")
+          ? folder
+          : url.includes("/folders?")
+            ? { rows: [folder], count: 1 }
+            : { rows: [sampleFile], count: 1 },
+      );
+    const create = [
+      "album",
+      "create",
+      "AI Weekly",
+      "--yes",
+      "--json",
+      "--source",
+    ];
+    result(await cli([...create, "./research"]), 2);
+    expect(requests).toEqual([]);
+    for (const source of ["/research", "id:d1"]) {
+      expect(result(await cli([...create, source, "--dry-run"]))).toMatchObject(
+        { folderId: "d1", draft: true, supported: false },
+      );
+    }
+    expect(result(await cli([...create, "id:d1"]), 2).code).toBe(
+      "UNSUPPORTED_OPERATION",
+    );
+    expect(
+      result(await cli(["album", "unsubscribe", "a1", "--yes", "--json"]), 2)
+        .code,
+    ).toBe("UNSUPPORTED_OPERATION");
+    expect(requests.every((r) => r.method === "GET")).toBe(true);
+  });
+});
+
+it("keeps the app SDK contract for capabilities, batch, list, delivery and format requests", async () => {
+  const prefix = "/api/tools/ocr";
+  const token = "private-job-token";
+  await writeFile(join(temp, "a.png"), "sample-upload");
+  handler = (req, res, url, body) => {
+    if (url === prefix + "/jobs/batch") {
+      expect(req.headers["job-access-token"]).toBe(token);
+      expect(body.toString()).toContain("sample-upload");
+      return json(res, { data: { job_ids: ["j1"] } });
+    }
+    if (url === prefix + "/jobs/j1/delivery") {
+      expect(req.headers["job-access-token"]).toBe(token);
+      return json(res, { data: { job_id: "j1" } });
+    }
+    if (url === prefix + "/format-interest") {
+      expect(JSON.parse(body.toString())).toMatchObject({
+        extension: ".abc",
+        event: "unsupported_format_selected",
+      });
+      res.writeHead(204).end();
+      return;
+    }
+    if (url === prefix) return json(res, { data: { tool_id: "ocr" } });
+    if (url.startsWith(prefix + "/jobs?")) {
+      const params = new URL(url, base).searchParams;
+      expect(params.get("cursor")).toBe("next");
+      expect(params.get("spaceId")).toBe("ws");
+      return json(res, { data: [] });
+    }
+  };
+  for (const args of [
+    ["capabilities", "ocr"],
+    ["batch", "ocr", "--input", "-", "--no-input"],
+    ["list", "ocr", "--cursor", "next"],
+    ["delivery", "ocr", "j1"],
+    ["format-interest", "ocr", ".abc"],
+  ]) {
+    const run = await cli(
+      ["app", ...args, "--yes", "--json"],
+      args[0] === "batch" ? { DECKFLOW_JOB_TOKEN: token } : {},
+      temp,
+      '{"jobs":[{"file":"a.png"}]}',
+    );
+    result(run);
+    expect(run.stdout + run.stderr).not.toContain(token);
+  }
+  expect(requests).toHaveLength(5);
 });

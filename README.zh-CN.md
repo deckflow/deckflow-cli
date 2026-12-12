@@ -2,7 +2,7 @@
 
 [English](README.md) | **简体中文**
 
-`deckflow` 是面向开发者、Agent 和 CI 的 DeckBase 文件命令行客户端，提供文件与目录管理、内容检索、已有文本与视觉预览读取、文件处理任务和版本管理。当前源码包版本为 `0.3.1`，命令设计遵循 v0.3 规范。
+`deckflow` 是面向开发者、Agent 和 CI 的 DeckBase 文件命令行客户端，提供文件与目录管理、内容检索、已有文本与视觉预览读取、文件处理任务和版本管理。当前源码包版本为 `0.4.0`。
 
 ## 安装
 
@@ -13,7 +13,7 @@ npm install -g @deckflow/deckflow-cli --registry=https://registry.npmjs.org
 deckflow --version
 ```
 
-如曾为 `@deckflow` 配置 GitHub Packages scope registry，使用公共 npm 前先移除该 scope 配置。旧包用户先参阅[迁移说明](docs/migration-v03.md)。也可以用 `npm install -g ./deckflow-deckflow-cli-0.3.1.tgz` 安装本地构建包。安装包自带 SDK 运行时代码。
+如曾为 `@deckflow` 配置 GitHub Packages scope registry，使用公共 npm 前先移除该 scope 配置。旧包用户先参阅[迁移说明](docs/migration-v03.md)。也可以用 `npm install -g ./deckflow-deckflow-cli-0.4.0.tgz` 安装本地构建包。安装包自带 SDK 运行时代码。
 
 GitHub Packages 是独立的可选发布渠道。使用该渠道时，将下面两行添加到用户级 `.npmrc`，通过环境变量提供有包读取权限的 GitHub PAT classic，再执行安装命令：
 
@@ -72,7 +72,15 @@ deckflow ls / --ws OTHER_WORKSPACE_ID --json
 
 后端未提供的功能会明确返回 `NOT_IMPLEMENTED` 或 `UNSUPPORTED_OPERATION`。默认软删除尚未支持；永久删除须显式使用 `rm --permanent` 并确认。`ops` 默认返回处理产物，指定 `--output` 才创建受管文件。完整支持范围见命令参考。
 
-使用 `--json` 时，成功和失败均在 stdout 输出单个 JSON 对象，诊断写入 stderr。Agent 和 CI 可使用 `--no-input --json`，并通过 `ok`、`error.code` 和退出码判断结果。
+使用 `app` 管理应用任务，`page` 管理分享页，`album` 管理工作区专辑。专辑草稿创建与退订限制、Bash 和 Zsh 补全安装见[命令参考](docs/commands.md)。
+
+```sh
+deckflow share /Reports/report.pdf --ttl 3h
+deckflow page create "AI Research"
+deckflow album ls
+```
+
+使用 `--json` 时，结果写入 stdout。`share --json` 失败时只向 stderr 输出错误对象，stdout 为空。Agent 和 CI 可使用 `--no-input --json`，并通过 `ok`、`error.code` 和退出码判断结果。
 
 `deckflow auth login` 默认通过浏览器一次确认，签发独立的工作空间读写 CLI Token，默认有效期 30 天，可用 `auth logout --revoke` 单独撤销，不复用或退出浏览器会话。显式导入使用 `auth login --with-token`，`--token-stdin` 保留为别名。`DECKFLOW_TOKEN` 仅覆盖当前环境，不会自动保存；登录或切换前应清除该变量。使用 `auth accounts` 与 `auth switch --user ACCOUNT_ID` 管理按 API 实例隔离的账号。参见[认证与迁移说明](docs/auth-and-workspaces.md)。
 
@@ -116,7 +124,7 @@ pnpm release          # 公开发布到 registry.npmjs.org
 pnpm release --github # 发布到 npm.pkg.github.com
 ```
 
-`pnpm release` 成功发布后会自动创建与 `package.json` 版本一致的本地 tag（如 `v0.3.1`），不会自动推送；tag 已存在时会在发布前报错。`--github` 不创建 tag。任一命令可加 `--dry-run` 预览目标和安装包，且不会创建 tag。发布前运行 `pnpm ci:check`，检查翻译、格式、类型、测试和安装包。
+`pnpm release` 成功发布后会自动创建与 `package.json` 版本一致的本地 tag（如 `v0.4.0`），不会自动推送；tag 已存在时会在发布前报错。`--github` 不创建 tag。任一命令可加 `--dry-run` 预览目标和安装包，且不会创建 tag。发布前运行 `pnpm ci:check`，检查翻译、格式、类型、测试和安装包。
 
 GitHub Actions 工作流暂已移除；推送分支或版本 tag 不会自动构建或发布，请使用上述本地发布命令。
 

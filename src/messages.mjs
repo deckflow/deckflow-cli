@@ -1,4 +1,74 @@
 export default {
+  列出页面条目: "List page items",
+  查看单个条目: "Show one page item",
+  新增文档或分区: "Add a document or section",
+  编辑条目标题或策略: "Edit the item title or policy",
+  "按条目 ID 移除文档或分区": "Remove a document or section by item ID",
+  "按完整的 itemIds 数组排序": "Reorder items using the full itemIds array",
+  查看应用能力: "Show app capabilities",
+  用本地文件创建任务: "Start a job with a local file",
+  "从 JSON 批量提交应用任务": "Submit app jobs from JSON",
+  列出应用任务: "List app jobs",
+  查看应用任务: "Inspect an app job",
+  领取应用任务结果: "Retrieve job results",
+  提交文件格式需求: "Request support for a file extension",
+  "请使用原任务令牌设置 DECKFLOW_JOB_TOKEN":
+    "Missing task token. Set DECKFLOW_JOB_TOKEN to the original token.",
+  "jobs 必须包含本地文件路径": "Expected jobs with local file paths",
+  "内部备注不得超过 64 个字符":
+    "Private labels can contain at most 64 characters",
+  服务端未返回有效的关闭数量: "The server did not return a valid link count",
+  "未指定编辑参数时在终端编辑标题和描述。":
+    "Omit edit options to edit the title and description interactively.",
+  描述: "Description",
+  "tool 已移除，请使用 deckflow app。": "tool was removed. Use deckflow app.",
+  "temp-link 已移除。请用 deckflow share <doc> 创建链接。单条管理请使用 Web，--off 会关闭该文档的所有临时链接。":
+    "temp-link was removed. Create links with deckflow share <doc>. Manage individual links on the web. --off disables ALL temporary links for this document.",
+  "share {0} 已移至 deckflow page {1}。若要分享同名文档，请使用 id:{0}。":
+    "share {0} moved to deckflow page {1}. To share a document with that ID, use id:{0}.",
+  通过临时链接分享文档: "Share a document using a temporary link",
+  "链接有效期，默认 24h": "Link lifetime (default: 24h)",
+  "内部备注，不用于授权": "Private label, does not grant access",
+  允许下载原文件: "Allow original file downloads",
+  允许对查看的版本提交反馈: "Allow feedback on the viewed revision",
+  "关闭此文档由 Web 和 CLI 创建的全部有效临时链接":
+    "Disable ALL active temporary links for this document, including web and CLI links",
+  "每次创建独立链接，自动过期。打开时显示当前有效版本，最多允许 3 个浏览器身份。--off 保留已有反馈，不影响分享页、专辑和工作区成员。":
+    "Each invocation creates a new link that expires automatically. Links open the active revision and allow up to 3 browser identities. --off preserves existing feedback, pages, albums and workspace membership.",
+  "--off 不能与 --ttl、--label、--download 或 --feedback 同时使用":
+    "--off cannot be combined with --ttl, --label, --download or --feedback",
+  "--ttl 仅支持 3h、24h 或 48h": "--ttl must be 3h, 24h or 48h",
+  "已关闭临时链接。": "Temporary links disabled.",
+  服务端未返回有效的分享链接: "The server did not return a valid share URL",
+  标题: "Title",
+  "{0} [{1}]（回车保留） ": "{0} [{1}] (Enter to keep) ",
+  管理页面文档和分区: "Manage page documents and sections",
+  管理应用任务: "Manage app jobs",
+  删除分享页: "Delete share page",
+  添加文档到分享页: "Add a document to a page",
+  从分享页移除文档: "Remove a document from a page",
+  "无法唯一定位页面文档，请用 page item list 核对条目":
+    "Expected exactly one matching document. Check page item list.",
+  未找到页面条目: "Page item not found",
+  创建分享页草稿并可选添加文档:
+    "Create a draft page and optionally add documents",
+  "presentation 必须是 JSON 对象": "presentation must be a JSON object",
+  "请用 page publish 或 page unpublish 修改发布状态":
+    "Use page publish or page unpublish to change publication status",
+  发布分享页: "Publish a page",
+  取消发布分享页: "Unpublish a page",
+  创建专辑草稿: "Create a draft album",
+  "工作区目录绝对路径或 id:<id>":
+    "Absolute workspace directory path or id:<id>",
+  发布专辑: "Publish an album",
+  取消发布专辑: "Unpublish an album",
+  订阅专辑: "Subscribe to an album",
+  取消订阅专辑: "Unsubscribe from an album",
+  "文档 ID 列表，逗号分隔": "Comma-separated document IDs",
+  "工作区文档路径或 ID": "Workspace document path or ID",
+  下一页游标: "Cursor for the next page",
+  "此操作需要更新的服务端和 SDK，当前不可用。":
+    "Unavailable with the current server and SDK.",
   "管理分享、临时链接和工具任务":
     "Manage shares, temporary links and tool tasks",
   缺少目标参数: "Missing target argument",

@@ -1,9 +1,10 @@
 import "./contracts.mjs";
 import { build } from "esbuild";
-import { chmod } from "node:fs/promises";
-await build({
-  entryPoints: ["src/cli.ts"],
-  outfile: "dist/cli.js",
+import { chmod, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+const options = {
   bundle: true,
   platform: "node",
   format: "esm",
@@ -20,5 +21,23 @@ await build({
       ).version,
     ),
   },
+};
+await build({
+  ...options,
+  entryPoints: ["src/cli.ts"],
+  outfile: "dist/cli.js",
 });
 await chmod("dist/cli.js", 0o755);
+
+const scratch = await mkdtemp(join(tmpdir(), "deckflow-build-"));
+try {
+  const outfile = join(scratch, "completions.mjs");
+  await build({
+    ...options,
+    entryPoints: ["scripts/completions.mjs"],
+    outfile,
+  });
+  await import(pathToFileURL(outfile).href);
+} finally {
+  await rm(scratch, { recursive: true, force: true });
+}

@@ -1,3 +1,4 @@
+import { checkMigration } from "./sharing.js";
 import helpOptions from "./help-options.mjs";
 import {
   resolveLanguage,
@@ -9,7 +10,7 @@ import {
 } from "./i18n.mjs";
 import { Command, CommanderError, Help, Option } from "commander";
 import { inspect } from "node:util";
-import { commands } from "./runtime.js";
+import { commands, rootCommand } from "./runtime.js";
 import { randomUUID } from "node:crypto";
 import { CliError, Context, redactCredentials, type Globals } from "./core.js";
 
@@ -42,7 +43,7 @@ function redact(value: unknown, token = process.env.DECKFLOW_TOKEN): unknown {
           return url.username ||
             url.password ||
             url.search ||
-            /\/(?:content|album-content|_upload|_read)\//.test(url.pathname)
+            /\/(?:content|album-content|_upload|_read|t)\//.test(url.pathname)
             ? "[REDACTED URL]"
             : raw;
         } catch {
@@ -278,24 +279,10 @@ function display(result: unknown, json: boolean) {
     );
 }
 
+let commandName: string | undefined;
 let workspaceId: string | undefined;
 const requestId = randomUUID();
-const root = new Command()
-  .name("deckflow")
-  .description(t("DeckBase 云端文件命令行客户端"))
-  .version(__VERSION__)
-  .option("--lang <en|zh|auto>", t("选择语言：en、zh 或 auto"))
-  .option("--ws <id>", t("可选：覆盖默认工作空间；使用 ws ls 获取 ID"))
-  .option("--quiet", t("减少状态输出"))
-  .option("--json", t("输出 JSON"))
-  .option("--no-input", t("禁用隐式交互"))
-  .option("--yes", t("确认此操作"))
-  .option("--dry-run", t("只预检"))
-  .option("--timeout <seconds>", t("请求超时秒数"), "30")
-  .option("--wait-timeout <duration>", t("异步任务等待时限"), "10m")
-  .option("--verbose", t("向 stderr 输出诊断"))
-  .configureOutput({ writeErr: () => {} })
-  .exitOverride();
+const root = rootCommand(__VERSION__);
 
 commands(root, (cmd, run) => {
   cmd.action(async (...values: unknown[]) => {
@@ -385,13 +372,21 @@ try {
       for (const option of globals) {
         if (command.options.some((existing) => existing.long === option.long))
           continue;
-        command.addOption(
-          new Option(option.flags, option.description).hideHelp(),
-        );
+        const inherited = new Option(
+          option.flags,
+          option.description,
+        ).hideHelp();
+        // Commander maps --no-input and --input <file> to the same key.
+        if (
+          option.long === "--no-input" &&
+          command.options.some((o) => o.long === "--input")
+        )
+          inherited.attributeName = () => "interactiveInput";
+        command.addOption(inherited);
         command.on(`option:${option.name()}`, () =>
           root.setOptionValue(
             option.attributeName(),
-            command.getOptionValue(option.attributeName()),
+            command.getOptionValue(inherited.attributeName()),
           ),
         );
       }
@@ -399,6 +394,7 @@ try {
   }
   inheritOptions(root);
   let preference: string | undefined;
+  let firstOperand: string | undefined;
   for (let i = 0; i < argv.length && argv[i] !== "--"; i++) {
     const flag = argv[i].split("=")[0];
     if (flag === "--lang") {
@@ -406,6 +402,10 @@ try {
       if (!preference)
         throw new CliError("INVALID_ARGUMENT", t("语言必须是 en、zh 或 auto"));
     } else {
+      if (!flag.startsWith("-")) {
+        if (commandName === undefined) commandName = argv[i];
+        else firstOperand ??= argv[i];
+      }
       const option = optionDefinitions.get(flag);
       if (option?.required && !argv[i].includes("=")) i++;
     }
@@ -458,6 +458,7 @@ try {
     for (const child of command.commands) translate(child);
   }
   translate(root);
+  if (commandName) checkMigration(commandName, firstOperand);
   await root.parseAsync();
 } catch (e) {
   if (e instanceof CommanderError && e.exitCode === 0) process.exitCode = 0;
@@ -507,7 +508,7 @@ try {
             : process.argv.indexOf("--"),
         )
         .includes("--json");
-    (json ? process.stdout : process.stderr).write(
+    (json && commandName !== "share" ? process.stdout : process.stderr).write(
       json
         ? JSON.stringify({
             ok: false,

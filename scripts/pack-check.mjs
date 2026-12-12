@@ -163,6 +163,12 @@ try {
     "docs/migration-v03.en.md",
   ])
     assert.ok((await readFile(join(installed, name), "utf8")).length > 0);
+  for (const name of ["deckflow.bash", "_deckflow"]) {
+    const completion = await readFile(join(installed, "dist", name), "utf8");
+    assert.match(completion, /"share"\) choices="[^"]*--ttl[^"]*--off/);
+    assert.match(completion, /"page item"\) choices="[^"]*reorder/);
+    assert.doesNotMatch(completion, /"(temp-link|tool|share list)"\)/);
+  }
   await run(["config", "set", "lang", "zh", "--json"]);
   assert.match(await run(["--help"], { DECKFLOW_LANG: "" }), /用法：/);
   await run(["config", "set", "lang", "auto", "--json"]);

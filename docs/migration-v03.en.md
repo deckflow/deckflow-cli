@@ -29,10 +29,23 @@ Use the same Node/npm environment and global prefix. Do not delete `~/.deckflow/
 | usage                          | ws usage/quota/balance                           |
 | open file                      | view FILE --url                                  |
 
-Legacy share/album/api/action commands are removed. `--space` becomes `--ws`; `DECKFLOW_SPACE` becomes `DECKFLOW_WORKSPACE`; timeout accepts integer seconds. JSON failures move from stderr to stdout with an ok/error/meta envelope. Old exit mappings no longer apply.
+Legacy api/action commands are removed. `--space` becomes `--ws`; `DECKFLOW_SPACE` becomes `DECKFLOW_WORKSPACE`; timeout accepts integer seconds. JSON failures except for `share` move from stderr to stdout with an ok/error/meta envelope. Old exit mappings no longer apply.
 
 Future backend work: trash; atomic overwrite and simultaneous move/rename; cross-file/folder unique names; workspace slugs, creation, deletion and statistics; lexical/hybrid controls; answer sessions; complete cached text APIs; job listing/cancellation; media processing and structured Office APIs.
 
 SDK source generation currently has an upstream embed.query type issue. Local adaptation uses existing dist-sdk; the method manifest is generated from installed SDK runtime/declaration intersections. After upgrades run contracts/typecheck/test/pack:check. Never skip typechecking when publishing.
 
-Share page and item management are available through `share`. Temporary link CRUD uses `temp-link`, and tool jobs use `tool`.
+## Sharing migration
+
+Old commands exit with a migration hint. Move scripts before upgrading. Use `id:list` when a document ID matches a retired subcommand such as `list`.
+
+| Previous command                                                           | Replacement                                |
+| -------------------------------------------------------------------------- | ------------------------------------------ |
+| `tool …`                                                                   | `app …`                                    |
+| `temp-link create DOC --ttl 3 --allow-download true --allow-feedback true` | `share DOC --ttl 3h --download --feedback` |
+| `share list/get`                                                           | `page ls/info`                             |
+| `share create --title TITLE`                                               | `page create TITLE`                        |
+| `share update/revoke`                                                      | `page edit/unpublish`                      |
+| `share open/delete/item`                                                   | `page open/delete/item`                    |
+
+Manage individual links on the web. **Never replace a single-link deletion with `share DOC --off`.** It closes every active link to that document, including web links. See the [command reference](commands.en.md) for album support and shell completion.

@@ -1,3 +1,5 @@
+import { promptPage } from "./sharing.js";
+import { directory } from "./runtime.js";
 import { t } from "./i18n.mjs";
 import { createHash, randomUUID } from "node:crypto";
 import { basename, dirname, join } from "node:path";
@@ -867,17 +869,17 @@ export function commands(root: Command, register: Register) {
         .option("--revision <id>")
         .option("--block <id>"),
   );
-  const share = group("share", t("管理分享页"));
+  const pages = group("page", t("管理分享页"));
   add(
-    share,
-    "open <id>",
+    pages,
+    "open <page>",
     t("打开分享页"),
     (ctx, [id], o) => openResource(ctx, id, o, true),
     (c) => c.option("--url"),
   );
   add(
-    share,
-    "list",
+    pages,
+    "ls",
     t("列出分享页"),
     async (ctx, _, o) =>
       (await ctx.client())("sharePage.list", {
@@ -886,24 +888,24 @@ export function commands(root: Command, register: Register) {
       }),
     paginate,
   );
-  add(share, "get <id>", t("查看分享页"), async (ctx, [id]) =>
+  add(pages, "info <page>", t("查看分享页"), async (ctx, [id]) =>
     (await ctx.client())("sharePage.detail", {
       spaceId: await ctx.space(),
       id,
     }),
   );
   add(
-    share,
-    "create",
-    t("创建分享并添加文件"),
-    async (ctx, _, o) => {
+    pages,
+    "create <title>",
+    t("创建分享页草稿并可选添加文档"),
+    async (ctx, [name], o) => {
+      const title = required(name, "<title>");
+      const input = await inputJson(o.input);
+      const presentation = input.presentation ?? {};
+      if (typeof presentation !== "object" || Array.isArray(presentation))
+        throw usage(t("presentation 必须是 JSON 对象"));
       const api = await ctx.client(),
         spaceId = await ctx.space();
-      const input = await inputJson(o.input);
-      const title = required(
-        o.title ?? (typeof input.title === "string" ? input.title : undefined),
-        "--title",
-      );
       const files = [
         ...new Set(
           (o.files ?? "")
@@ -921,6 +923,7 @@ export function commands(root: Command, register: Register) {
       if (preview) return preview;
       const created = await api("sharePage.add", {
         ...input,
+        presentation: { ...presentation, lifecycle: "draft" },
         spaceId,
         title,
         idempotencyKey: randomUUID(),
@@ -959,53 +962,87 @@ export function commands(root: Command, register: Register) {
         baseSucceeded: true,
         id: created.id,
         slug: created.slug,
+        presentation: created.presentation,
         results,
       };
     },
-    (c) => payload(c).option("--title <title>").option("--files <id,id>"),
+    (c) => payload(c).option("--files <id,id>"),
   );
   add(
-    share,
-    "update <id>",
+    pages,
+    "edit <page>",
     t("更新分享页属性或策略"),
     async (ctx, [id], o) => {
+      const interactive =
+        o.input === undefined &&
+        o.title === undefined &&
+        o.description === undefined;
+      if (interactive && !ctx.interactive)
+        throw usage(t("请通过 --input 或选项指定要更新的属性"));
       const api = await ctx.client(),
         spaceId = await ctx.space();
-      const input = withOptions(await inputJson(o.input), {
-        title: o.title,
-        description: o.description,
-      });
-      if (!Object.keys(input).length)
+      const { page: current } = await api("sharePage.detail", { spaceId, id });
+      const input = interactive
+        ? await promptPage(current)
+        : withOptions(await inputJson(o.input), {
+            title: o.title,
+            description: o.description,
+          });
+      if (
+        "status" in input ||
+        (input.presentation &&
+          typeof input.presentation === "object" &&
+          "lifecycle" in input.presentation)
+      )
+        throw usage(t("请用 page publish 或 page unpublish 修改发布状态"));
+      if (!Object.keys(input).length) {
+        if (interactive) return { id, changed: false };
         throw usage(t("请通过 --input 或选项指定要更新的属性"));
-      const {
-        page: { rowVersion },
-      } = await api("sharePage.detail", { spaceId, id });
+      }
+      const rowVersion = current.rowVersion;
       return (
         (await ctx.confirm(t("更新分享页"), {
           spaceId,
           id,
-          fields: Object.keys(input),
+          ...(interactive
+            ? { changes: input }
+            : { fields: Object.keys(input) }),
         })) ?? api("sharePage.modify", { ...input, spaceId, id, rowVersion })
       );
     },
-    (c) => payload(c).option("--title <title>").option("--description <text>"),
+    (c) =>
+      payload(c)
+        .option("--title <title>")
+        .option("--description <text>")
+        .addHelpText(
+          "after",
+          () => "\n" + t("未指定编辑参数时在终端编辑标题和描述。"),
+        ),
   );
-  add(share, "revoke <id>", t("禁用分享页"), async (ctx, [id]) => {
-    const api = await ctx.client(),
-      spaceId = await ctx.space();
-    const {
-      page: { rowVersion, slug },
-    } = await api("sharePage.detail", { spaceId, id });
-    return (
-      (await ctx.confirm(t("禁用分享页"), { spaceId, id, slug })) ??
-      api("sharePage.modify", { spaceId, id, rowVersion, status: "disabled" })
-    );
-  });
+  for (const action of ["publish", "unpublish"] as const) {
+    const label = action === "publish" ? "发布分享页" : "取消发布分享页";
+    add(pages, action + " <page>", t(label), async (ctx, [id]) => {
+      const api = await ctx.client(),
+        spaceId = await ctx.space();
+      const {
+        page: { rowVersion, slug },
+      } = await api("sharePage.detail", { spaceId, id });
+      return (
+        (await ctx.confirm(t(label), { spaceId, id, slug })) ??
+        api("sharePage.modify", {
+          spaceId,
+          id,
+          rowVersion,
+          presentation: { lifecycle: action === "publish" ? "live" : "paused" },
+        })
+      );
+    });
+  }
 
   const album = group("album", t("管理文件夹专辑"));
   add(
     album,
-    "list",
+    "ls",
     t("列出专辑"),
     async (ctx, _, o) =>
       (await ctx.client())("album.list", {
@@ -1014,15 +1051,9 @@ export function commands(root: Command, register: Register) {
       }),
     paginate,
   );
-  add(album, "get <id>", t("查看专辑"), async (ctx, [albumId]) =>
-    (await ctx.client())("album.detail", {
-      spaceId: await ctx.space(),
-      albumId,
-    }),
-  );
   add(
     album,
-    "subscribers <id>",
+    "subscribers <album>",
     t("列出订阅"),
     async (ctx, [albumId], o) =>
       (await ctx.client())("album.subscriptions", {
@@ -1034,82 +1065,72 @@ export function commands(root: Command, register: Register) {
   );
   add(
     album,
-    "create",
-    t("创建动态专辑"),
-    async (ctx, _, o) => {
-      const api = await ctx.client(),
-        spaceId = await ctx.space();
-      const input = await inputJson(o.input);
-      const title = required(
-        o.name ?? (typeof input.title === "string" ? input.title : undefined),
-        "--name",
-      );
-      const folderId = required(
-        (await folderPath(
-          api,
-          spaceId,
-          required(
-            o.folder ??
-              (typeof input.folderId === "string" ? input.folderId : undefined),
-            "--folder",
-          ),
-        )) ?? undefined,
-        t("非根目录"),
-      );
-      const config = {
-        description: "",
-        coverAssetId: null,
-        previewMode: "disabled",
-        previewValue: null,
-        downloadPolicy: "disabled",
-        watermarkMode: "disabled",
-        watermarkText: null,
-        paymentEnabled: false,
-        voucherEnabled: false,
-        customerEnabled: false,
-        allowedCustomerLevelIds: [],
-        freeFileIds: [],
-        plans: [],
-        publicEnabled: false,
-        ...input,
-        title,
-        folderId,
-      } as Params<"album.add">["config"];
-      return (
-        (await ctx.confirm(
-          t("创建专辑"),
-          { spaceId, folderId, title },
-          true,
-        )) ??
-        api("album.add", { spaceId, config, idempotencyKey: randomUUID() })
-      );
+    "create <title>",
+    t("创建专辑草稿"),
+    async (ctx, [name], o) => {
+      const title = required(name, "<title>");
+      const source = required(o.source, "--source");
+      const folder = await directory(ctx, source);
+      if (folder.id === "root") throw usage(t("非根目录"));
+      // album.add currently creates an active album, even with publicEnabled=false.
+      if (ctx.opts.dryRun)
+        return {
+          dryRun: true,
+          operation: "album.create",
+          title,
+          folderId: folder.id,
+          draft: true,
+          supported: false,
+        };
+      throw unsupported(t("创建专辑草稿"));
     },
-    (c) => payload(c).option("--name <name>").option("--folder <path-or-id>"),
+    (c) =>
+      c
+        .requiredOption(
+          "--source <path-or-id>",
+          t("工作区目录绝对路径或 id:<id>"),
+        )
+        .addHelpText(
+          "after",
+          () => "\n" + t("此操作需要更新的服务端和 SDK，当前不可用。"),
+        ),
+  );
+  for (const action of ["publish", "unpublish"] as const) {
+    const label = action === "publish" ? "发布专辑" : "取消发布专辑";
+    add(album, action + " <album>", t(label), async (ctx, [albumId]) => {
+      const params = { spaceId: await ctx.space(), albumId };
+      return (
+        (await ctx.confirm(t(label), params)) ??
+        (await ctx.client())(
+          action === "publish" ? "album.resume" : "album.pause",
+          params,
+        )
+      );
+    });
+  }
+  add(
+    album,
+    "subscribe <album>",
+    t("订阅专辑"),
+    async (ctx, [albumId]) =>
+      (await ctx.confirm(t("订阅专辑"), { albumId })) ??
+      (await ctx.client())("albumPublic.subscribe", { albumId }),
   );
   add(
     album,
-    "update <id>",
-    t("替换专辑配置"),
-    async (ctx, [albumId], o) => {
-      const api = await ctx.client(),
-        spaceId = await ctx.space();
-      const config = (await inputJson(
-        required(o.input, "--input"),
-      )) as Params<"album.modify">["config"];
-      const { rowVersion } = await api("album.detail", { spaceId, albumId });
-      if (typeof rowVersion !== "number")
-        throw new CliError("INVALID_ALBUM_VERSION", t("服务端缺少专辑版本"), 9);
-      return (
-        (await ctx.confirm(t("替换专辑配置"), {
-          spaceId,
-          albumId,
-          fields: Object.keys(config),
-        })) ?? api("album.modify", { spaceId, albumId, rowVersion, config })
-      );
+    "unsubscribe <album>",
+    t("取消订阅专辑"),
+    async () => {
+      // album.revoke is an administrative action, not self-service.
+      throw unsupported(t("取消订阅专辑"));
     },
-    payload,
+    (c) =>
+      c.addHelpText(
+        "after",
+        () => "\n" + t("此操作需要更新的服务端和 SDK，当前不可用。"),
+      ),
   );
-  add(album, "delete <id>", t("删除专辑"), async (ctx, [albumId]) => {
+  add(album, "delete <album>", t("删除专辑"), async (ctx, [albumId]) => {
     const api = await ctx.client(),
       spaceId = await ctx.space();
     const current = await api("album.detail", { spaceId, albumId });

@@ -253,7 +253,7 @@ async function maybe(ctx: Context, path: string) {
     throw e;
   }
 }
-async function directory(ctx: Context, path: string) {
+export async function directory(ctx: Context, path: string) {
   const row = await resolveObject(ctx, path, "directory");
   if (row.kind !== "directory")
     return fail("NOT_A_DIRECTORY", t("目标不是目录"));
@@ -387,17 +387,36 @@ function jobData(id: string) {
     throw usage(t("无效任务句柄"));
   }
 }
+export function rootCommand(version: string) {
+  return new Command()
+    .name("deckflow")
+    .description(t("DeckBase 云端文件命令行客户端"))
+    .version(version)
+    .option("--lang <en|zh|auto>", t("选择语言：en、zh 或 auto"))
+    .option("--ws <id>", t("可选：覆盖默认工作空间；使用 ws ls 获取 ID"))
+    .option("--quiet", t("减少状态输出"))
+    .option("--json", t("输出 JSON"))
+    .option("--no-input", t("禁用隐式交互"))
+    .option("--yes", t("确认此操作"))
+    .option("--dry-run", t("只预检"))
+    .option("--timeout <seconds>", t("请求超时秒数"), "30")
+    .option("--wait-timeout <duration>", t("异步任务等待时限"), "10m")
+    .option("--verbose", t("向 stderr 输出诊断"))
+    .configureOutput({ writeErr: () => {} })
+    .exitOverride();
+}
+
 export function commands(root: Command, register: Register) {
   const isolated = new Command();
   legacy(isolated, (cmd, run) => {
     if (
-      ["auth", "config", "share"].includes(cmd.parent?.name() ?? "") ||
+      ["auth", "config", "page", "album"].includes(cmd.parent?.name() ?? "") ||
       cmd.name() === "status"
     )
       register(cmd, run);
   });
   for (const cmd of isolated.commands.filter((c) =>
-    ["auth", "config", "status", "share"].includes(c.name()),
+    ["auth", "config", "status", "page", "album"].includes(c.name()),
   ))
     root.addCommand(cmd);
   featureCommands(root, register);

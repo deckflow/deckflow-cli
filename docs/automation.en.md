@@ -4,7 +4,9 @@
 
 Supply `DECKFLOW_API_URL`, `DECKFLOW_TOKEN`, `DECKFLOW_WORKSPACE` and use `--no-input --json`. Parallel agents should specify `--ws`. Set `DECKFLOW_LANG=en` or pass `--lang en` for deterministic English diagnostics.
 
-Success and failure each write exactly one JSON object followed by a newline to stdout. Diagnostics go to stderr.
+JSON results go to stdout with a trailing newline. The exception is a failed `share --json`, which writes its error object to stderr and leaves stdout empty. Diagnostics also go to stderr. Avoid `--verbose` when parsing that stream.
+
+`share` returns `data.id`, `doc_id`, `url`, `expires_at`, `label`, `allow_download` and `allow_feedback` in the data object. `share --off` returns `doc_id` and `deleted_count`. Each creation uses a fresh idempotency key. If the response is lost, check the web interface before running it again. A new invocation creates a new link. Repeating `--off` is safe.
 
 ```json
 {
